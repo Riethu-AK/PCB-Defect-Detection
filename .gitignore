@@ -1,0 +1,52 @@
+# Python cache / bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+venv311/
+env/
+ENV/
+
+# Build / packaging
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+
+# Notebook / checkpoints
+.ipynb_checkpoints/
+
+# Logs and temp files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ML artifacts and datasets
+dataset/
+DeepPCB-master/
+runs/
+results/
+wandb/
+
+# Model weights (keep only the final model for release)
+*.pt
+*.pth
+*.onnx
+!models/
+!models/best.pt

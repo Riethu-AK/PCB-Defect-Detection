@@ -1,0 +1,6 @@
+train: ../dataset/train/images
+val: ../dataset/valid/images
+test: ../dataset/test/images
+
+nc: 6
+names: ["copper", "mousebite", "open", "pin-hole", "short", "spur"]
