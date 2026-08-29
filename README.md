@@ -23,6 +23,7 @@ End-to-end PCB defect detection using YOLOv8 with support for training, inferenc
 │   ├── train.py         # Standard baseline training script
 │   ├── test_ca.py       # Architecture builder test for Coordinate Attention
 │   ├── train_ca.py      # Custom training script for Coordinate Attention
+│   ├── resume_ca.py     # Script to safely resume CA training from last.pt
 │   └── val_ca.py        # Validation script for testing CA models
 ├── templates/
 │   └── index.html       # Web UI Dashboard Template
@@ -82,7 +83,7 @@ pip install -r requirements.txt
 
 ## Running the Web UI Dashboard
 
-The easiest way to interact with the trained model is through the Flask Web UI. It automatically detects if you have the custom Coordinate Attention model trained (`runs/detect/training_ca/weights/best.pt`). If not, it safely falls back to the baseline model (`models/best.pt`).
+The easiest way to interact with the trained model is through the Flask Web UI. It automatically detects and loads **both** the baseline model and the custom Coordinate Attention model into memory. You can select which model to use via a dropdown menu, making side-by-side comparison effortless!
 
 **1. Start the Flask Server**
 ```bash
@@ -122,7 +123,13 @@ This script is Windows-safe and outputs directly to `runs/detect/training_ca/`.
 python src/train_ca.py
 ```
 
-**3. Validate the CA Model:**
+**3. Resume CA Model Training:**
+If you interrupted training, use this script to safely reload `last.pt` and resume.
+```bash
+python src/resume_ca.py
+```
+
+**4. Validate the CA Model:**
 Tests the trained weights on the `test` split to generate Precision, Recall, and mAP metrics.
 ```bash
 python src/val_ca.py

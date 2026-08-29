@@ -47,12 +47,18 @@ elif os.path.exists(BASELINE_MODEL_PATH):
 else:
     print("[!] WARNING: No best.pt found. Please ensure a trained model exists.")
 
-# Load Model
-if model_path_to_load:
-    print(f"[*] Loading model from {model_path_to_load}...")
-    model = YOLO(model_path_to_load)
-else:
-    model = None
+# Load Models
+models_dict = {}
+if os.path.exists(BASELINE_MODEL_PATH):
+    print(f"[*] Loading Baseline Model from {BASELINE_MODEL_PATH}...")
+    models_dict['baseline'] = YOLO(BASELINE_MODEL_PATH)
+
+if os.path.exists(CA_MODEL_PATH):
+    print(f"[*] Loading CA Model from {CA_MODEL_PATH}...")
+    models_dict['ca'] = YOLO(CA_MODEL_PATH)
+
+if not models_dict:
+    print("[!] WARNING: No models found. Please ensure a trained model exists.")
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -63,8 +69,14 @@ def index():
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    if model is None:
-        return jsonify({'error': 'Model not loaded on server.'}), 500
+    if not models_dict:
+        return jsonify({'error': 'No models loaded on server.'}), 500
+        
+    model_type = request.form.get('model_type', 'ca') # Default to 'ca' if not provided
+    if model_type not in models_dict:
+        return jsonify({'error': f"Model '{model_type}' not available on server."}), 400
+        
+    model = models_dict[model_type]
 
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400

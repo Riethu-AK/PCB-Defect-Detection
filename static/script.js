@@ -15,9 +15,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultsContent = document.getElementById('resultsContent');
     const resultImage = document.getElementById('resultImage');
     const downloadBtn = document.getElementById('downloadBtn');
+    const modelUsedVal = document.getElementById('modelUsedVal');
     const totalDefectsVal = document.getElementById('totalDefectsVal');
     const inferenceTimeVal = document.getElementById('inferenceTimeVal');
     const resultsTableBody = document.getElementById('resultsTableBody');
+    
+    const modelSelect = document.getElementById('modelSelect');
     
     const errorToast = document.getElementById('errorToast');
     const toastMsg = document.getElementById('toastMsg');
@@ -98,6 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
         emptyState.classList.remove('hidden');
         resultsContent.classList.add('hidden');
         resultsTableBody.innerHTML = '';
+        modelUsedVal.textContent = '-';
         totalDefectsVal.textContent = '0';
         inferenceTimeVal.textContent = '0 ms';
     }
@@ -113,6 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
         
         const formData = new FormData();
         formData.append('file', currentFile);
+        formData.append('model_type', modelSelect.value);
 
         try {
             const response = await fetch('/predict', {
@@ -129,6 +134,10 @@ document.addEventListener('DOMContentLoaded', () => {
             // Populate Results
             resultImage.src = data.output_image_url;
             downloadBtn.href = data.output_image_url;
+            
+            // Set model name explicitly based on what was chosen
+            modelUsedVal.textContent = modelSelect.options[modelSelect.selectedIndex].text;
+            
             totalDefectsVal.textContent = data.total_defects;
             inferenceTimeVal.textContent = data.inference_time;
 
