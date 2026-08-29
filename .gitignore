@@ -28,6 +28,8 @@ dist/
 logs/
 tmp/
 temp/
+uploads/
+outputs/
 *.tmp
 *.bak
 

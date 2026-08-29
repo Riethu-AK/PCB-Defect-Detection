@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CircuitEye - Intelligent PCB Defect Detection System</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <h1>CircuitEye</h1>
+                <p>AI-Powered PCB Defect Detection System</p>
+            </div>
+            <div class="status">
+                <span class="status-indicator"></span>
+                <span class="status-text">Model Ready</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="dashboard">
+        <div class="panel left-panel">
+            <h2>Upload PCB Image</h2>
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-placeholder" id="uploadPlaceholder">
+                    <svg class="upload-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <p>Drag and drop image here</p>
+                    <p class="text-small">or</p>
+                    <button class="btn btn-secondary" id="browseBtn">Browse Files</button>
+                    <input type="file" id="fileInput" accept=".jpg, .jpeg, .png" hidden>
+                </div>
+                <div class="image-preview-container hidden" id="imagePreviewContainer">
+                    <img id="imagePreview" alt="Image Preview">
+                    <button class="btn-remove" id="removeImgBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5.47 5.47a.75.75 0 011.06 0L12 10.94l5.47-5.47a.75.75 0 111.06 1.06L13.06 12l5.47 5.47a.75.75 0 11-1.06 1.06L12 13.06l-5.47 5.47a.75.75 0 01-1.06-1.06L10.94 12 5.47 6.53a.75.75 0 010-1.06z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="action-area">
+                <button class="btn btn-primary btn-large" id="detectBtn" disabled>
+                    <span class="btn-text">Detect Defects</span>
+                    <span class="loader hidden" id="btnLoader"></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="panel right-panel">
+            <h2>Detection Results</h2>
+            <div class="results-container" id="resultsContainer">
+                
+                <div class="empty-state" id="emptyState">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                    <p>No image analyzed yet</p>
+                </div>
+
+                <div class="results-content hidden" id="resultsContent">
+                    <div class="result-image-wrapper">
+                        <img id="resultImage" alt="Annotated PCB">
+                        <a href="#" class="btn btn-secondary btn-download" id="downloadBtn" download>Download Result</a>
+                    </div>
+                    
+                    <div class="metrics">
+                        <div class="metric-card">
+                            <span class="metric-title">Total Defects Detected</span>
+                            <span class="metric-value" id="totalDefectsVal">0</span>
+                        </div>
+                        <div class="metric-card">
+                            <span class="metric-title">Inference Time</span>
+                            <span class="metric-value" id="inferenceTimeVal">0 ms</span>
+                        </div>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="results-table">
+                            <thead>
+                                <tr>
+                                    <th>Defect Type</th>
+                                    <th>Confidence</th>
+                                    <th>Bounding Box (x1, y1, x2, y2)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="resultsTableBody">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Error Toast Notification -->
+    <div class="toast hidden" id="errorToast">
+        <span id="toastMsg">An error occurred.</span>
+        <button class="toast-close" id="toastClose">&times;</button>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

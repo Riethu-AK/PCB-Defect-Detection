@@ -1,0 +1,132 @@
+import os
+import time
+import uuid
+import torch
+from flask import Flask, request, jsonify, render_template, send_from_directory
+from werkzeug.utils import secure_filename
+from ultralytics import YOLO
+import ultralytics.nn.tasks as tasks
+
+# IMPORTANT: Dynamic Injection for custom CA model if used
+try:
+    from models.coordinate_attention import CoordinateAttention
+    tasks.CoordinateAttention = CoordinateAttention
+except ImportError:
+    pass # Will gracefully degrade if coordinate_attention.py is missing
+
+app = Flask(__name__)
+
+# Configuration
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_FOLDER = os.path.join(BASE_DIR, 'uploads')
+OUTPUT_FOLDER = os.path.join(BASE_DIR, 'outputs')
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg'}
+
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['OUTPUT_FOLDER'] = OUTPUT_FOLDER
+app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024 # 16 MB limit
+
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(OUTPUT_FOLDER, exist_ok=True)
+
+# Device Selection
+device = '0' if torch.cuda.is_available() else 'cpu'
+print(f"[*] Detected device: {device.upper()}")
+
+# Find Best Model
+CA_MODEL_PATH = os.path.join(BASE_DIR, 'runs', 'detect', 'training_ca', 'weights', 'best.pt')
+BASELINE_MODEL_PATH = os.path.join(BASE_DIR, 'models', 'best.pt')
+
+model_path_to_load = None
+if os.path.exists(CA_MODEL_PATH):
+    model_path_to_load = CA_MODEL_PATH
+    print("[*] Found CA Model!")
+elif os.path.exists(BASELINE_MODEL_PATH):
+    model_path_to_load = BASELINE_MODEL_PATH
+    print("[*] Found Baseline Model!")
+else:
+    print("[!] WARNING: No best.pt found. Please ensure a trained model exists.")
+
+# Load Model
+if model_path_to_load:
+    print(f"[*] Loading model from {model_path_to_load}...")
+    model = YOLO(model_path_to_load)
+else:
+    model = None
+
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    if model is None:
+        return jsonify({'error': 'Model not loaded on server.'}), 500
+
+    if 'file' not in request.files:
+        return jsonify({'error': 'No file part'}), 400
+    
+    file = request.files['file']
+    if file.filename == '':
+        return jsonify({'error': 'No selected file'}), 400
+        
+    if file and allowed_file(file.filename):
+        # Secure filename and add unique ID
+        original_filename = secure_filename(file.filename)
+        file_id = str(uuid.uuid4())[:8]
+        filename = f"{file_id}_{original_filename}"
+        
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        file.save(filepath)
+        
+        try:
+            # Inference
+            start_time = time.time()
+            results = model.predict(source=filepath, device=device, save=False)
+            inference_time = round((time.time() - start_time) * 1000, 2) # in ms
+            
+            result = results[0]
+            
+            # Save annotated image
+            output_filename = f"pred_{filename}"
+            output_path = os.path.join(app.config['OUTPUT_FOLDER'], output_filename)
+            result.save(filename=output_path)
+            
+            # Extract detection data
+            detections = []
+            for box in result.boxes:
+                cls_id = int(box.cls[0].item())
+                class_name = model.names[cls_id]
+                confidence = round(box.conf[0].item() * 100, 2)
+                # bounding box: [x1, y1, x2, y2]
+                bbox = box.xyxy[0].tolist()
+                bbox = [round(x) for x in bbox]
+                
+                detections.append({
+                    'class': class_name,
+                    'confidence': confidence,
+                    'bbox': f"({bbox[0]}, {bbox[1]}, {bbox[2]}, {bbox[3]})"
+                })
+                
+            return jsonify({
+                'success': True,
+                'inference_time': f"{inference_time} ms",
+                'total_defects': len(detections),
+                'detections': detections,
+                'output_image_url': f"/outputs/{output_filename}"
+            })
+            
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+            
+    return jsonify({'error': 'Invalid file format. Only JPG, JPEG, PNG allowed.'}), 400
+
+@app.route('/outputs/<filename>')
+def serve_output(filename):
+    return send_from_directory(app.config['OUTPUT_FOLDER'], filename)
+
+if __name__ == '__main__':
+    app.run(host='127.0.0.1', port=5000, debug=True)
