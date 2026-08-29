@@ -1,83 +1,135 @@
-# YOLOv8 PCB Defect Detection
+# CircuitEye - Intelligent PCB Defect Detection System
 
-End-to-end PCB defect detection using YOLOv8 with support for training and inference workflows.
+End-to-end PCB defect detection using YOLOv8 with support for training, inference, custom Coordinate Attention models, and a modern Flask Web UI dashboard.
 
 ## Features
 
-- YOLOv8-based training pipeline for PCB defect classes
-- Inference script for batch prediction on test images
-- Dataset config included (`config/data.yaml`)
-- Release-ready repository layout (code/config/docs + trained model)
+- **Baseline YOLOv8n Pipeline**: Clean training and inference logic.
+- **Coordinate Attention Integration**: Custom PyTorch module integrated into YOLOv8n (P3, P4, P5 feature layers) without modifying the core Ultralytics library.
+- **Modern Web UI**: A responsive, industrial-themed local dashboard built with Flask, HTML, CSS, and JS to upload and preview defect predictions interactively.
+- **Batch Inference**: Script provided for programmatic batch prediction.
 
 ## Project Structure
 
 ```text
 .
-├── config/
-│   └── data.yaml
+├── dataset/             # (Not included in repo - see instructions below)
 ├── models/
-│   └── best.pt
+│   ├── best.pt                    # Pre-trained Baseline YOLOv8n weights
+│   ├── coordinate_attention.py    # Custom Attention PyTorch Module
+│   └── yolov8n-ca.yaml            # Custom Architecture configuration
 ├── src/
-│   ├── predict.py
-│   ├── test_environment.py
-│   └── train.py
-├── .gitignore
-├── README.md
-└── requirements.txt
+│   ├── predict.py       # Standard inference script
+│   ├── train.py         # Standard baseline training script
+│   ├── test_ca.py       # Architecture builder test for Coordinate Attention
+│   ├── train_ca.py      # Custom training script for Coordinate Attention
+│   └── val_ca.py        # Validation script for testing CA models
+├── templates/
+│   └── index.html       # Web UI Dashboard Template
+├── static/
+│   ├── style.css        # Dashboard Styles
+│   └── script.js        # Dashboard Logic
+├── app.py               # Flask Web Server
+├── requirements.txt     # Python Dependencies
+└── README.md
 ```
 
 ## Dataset
 
-This repository does **not** include the dataset images.  
-The dataset used is Roboflow DeepPCB (YOLOv8 format):
-- URL: https://universe.roboflow.com/tack-hwa-wong-zak5u/deeppcb-4dhir/dataset/5
-- License: CC BY 4.0
+This repository does **not** include the dataset images to respect GitHub storage limits.  
+The dataset used is **Roboflow DeepPCB** (YOLOv8 format).
+- **URL:** [https://universe.roboflow.com/tack-hwa-wong-zak5u/deeppcb-4dhir/dataset/5](https://universe.roboflow.com/tack-hwa-wong-zak5u/deeppcb-4dhir/dataset/5)
 
-After downloading, place data in:
+After downloading the YOLOv8 formatted dataset, place it in the project root like this:
 
 ```text
 dataset/
-├── train/images
-├── train/labels
-├── valid/images
-├── valid/labels
-├── test/images
-└── test/labels
+├── data.yaml
+├── train/
+│   ├── images/
+│   └── labels/
+├── valid/
+│   ├── images/
+│   └── labels/
+└── test/
+    ├── images/
+    └── labels/
 ```
 
-## Setup
+## Setup & Installation
 
+**1. Create a Virtual Environment**
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
+python -m venv venv311
+```
+
+**2. Activate the Environment**
+*Windows (PowerShell):*
+```powershell
+venv311\Scripts\activate
+```
+*Mac/Linux:*
+```bash
+source venv311/bin/activate
+```
+
+**3. Install Dependencies**
+```bash
 pip install -r requirements.txt
 ```
 
-## Training
+---
 
+## Running the Web UI Dashboard
+
+The easiest way to interact with the trained model is through the Flask Web UI. It automatically detects if you have the custom Coordinate Attention model trained (`runs/detect/training_ca/weights/best.pt`). If not, it safely falls back to the baseline model (`models/best.pt`).
+
+**1. Start the Flask Server**
+```bash
+python app.py
+```
+
+**2. Access the UI**
+Open your web browser and navigate to:
+[http://127.0.0.1:5000](http://127.0.0.1:5000)
+
+*You can drag and drop PCB images from your `dataset/test/images` folder to see the defect detection in action!*
+
+---
+
+## Running Scripts Manually
+
+### Baseline Model
+**Training:**
 ```bash
 python src/train.py
 ```
-
-Training uses `config/data.yaml` and starts from `yolov8n.pt` (auto-downloaded by Ultralytics if missing).
-
-## Inference
-
+**Inference (Batch):**
 ```bash
 python src/predict.py
 ```
 
-Inference expects the trained model at:
-
-```text
-models/best.pt
+### Coordinate Attention Model
+**1. Test the Architecture:**
+Run this to verify that the custom CA modules hook into the YOLO layers properly before training.
+```bash
+python src/test_ca.py
 ```
 
-## Trained Model
+**2. Train the CA Model:**
+This script is Windows-safe and outputs directly to `runs/detect/training_ca/`.
+```bash
+python src/train_ca.py
+```
 
-- `models/best.pt` is included for reproducibility.
-- Model size is below GitHub's 100 MB file size limit.
+**3. Validate the CA Model:**
+Tests the trained weights on the `test` split to generate Precision, Recall, and mAP metrics.
+```bash
+python src/val_ca.py
+```
+
+---
 
 ## Notes
-
-- Training outputs (`runs/`, `results/`), virtual environments, caches, and local datasets are intentionally ignored via `.gitignore`.
+- `models/best.pt` is the 97% mAP@50 baseline model included for reproducibility.
+- Training outputs (`runs/`, `results/`), temporary UI images (`uploads/`, `outputs/`), and local datasets are intentionally ignored via `.gitignore`.
