@@ -34,13 +34,22 @@ device = '0' if torch.cuda.is_available() else 'cpu'
 print(f"[*] Detected device: {device.upper()}")
 
 # Find Best Model
-CA_MODEL_PATH = os.path.join(BASE_DIR, 'runs', 'detect', 'training_ca', 'weights', 'best.pt')
+CA_MODEL_PATH_20 = os.path.join(BASE_DIR, 'runs', 'detect', 'training_ca_color_20', 'weights', 'best.pt')
+CA_MODEL_PATH_FINETUNE = os.path.join(BASE_DIR, 'runs', 'detect', 'training_ca_color_finetune', 'weights', 'best.pt')
+CA_MODEL_PATH_DEFAULT = os.path.join(BASE_DIR, 'models', 'best_ca.pt')
 BASELINE_MODEL_PATH = os.path.join(BASE_DIR, 'models', 'best.pt')
 
 model_path_to_load = None
-if os.path.exists(CA_MODEL_PATH):
-    model_path_to_load = CA_MODEL_PATH
-    print("[*] Found CA Model!")
+CA_MODEL_PATH = None
+if os.path.exists(CA_MODEL_PATH_20):
+    CA_MODEL_PATH = CA_MODEL_PATH_20
+    print("[*] Found 20-Epoch CA Model in runs!")
+elif os.path.exists(CA_MODEL_PATH_FINETUNE):
+    CA_MODEL_PATH = CA_MODEL_PATH_FINETUNE
+    print("[*] Found 6-Epoch CA Model in runs!")
+elif os.path.exists(CA_MODEL_PATH_DEFAULT):
+    CA_MODEL_PATH = CA_MODEL_PATH_DEFAULT
+    print("[*] Found CA Model in models/best_ca.pt!")
 elif os.path.exists(BASELINE_MODEL_PATH):
     model_path_to_load = BASELINE_MODEL_PATH
     print("[*] Found Baseline Model!")
@@ -53,7 +62,7 @@ if os.path.exists(BASELINE_MODEL_PATH):
     print(f"[*] Loading Baseline Model from {BASELINE_MODEL_PATH}...")
     models_dict['baseline'] = YOLO(BASELINE_MODEL_PATH)
 
-if os.path.exists(CA_MODEL_PATH):
+if CA_MODEL_PATH and os.path.exists(CA_MODEL_PATH):
     print(f"[*] Loading CA Model from {CA_MODEL_PATH}...")
     models_dict['ca'] = YOLO(CA_MODEL_PATH)
 
@@ -97,7 +106,7 @@ def predict():
         try:
             # Inference
             start_time = time.time()
-            results = model.predict(source=filepath, device=device, save=False)
+            results = model.predict(source=filepath, device=device, save=False, conf=0.15)
             inference_time = round((time.time() - start_time) * 1000, 2) # in ms
             
             result = results[0]

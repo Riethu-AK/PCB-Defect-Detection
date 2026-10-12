@@ -41,14 +41,21 @@ Thumbs.db
 
 # ML artifacts and datasets
 dataset/
+dataset_color/
+dataset_color_yolo/
 DeepPCB-master/
 runs/
 results/
 wandb/
+*.zip
+!DOCS/*.zip
+*.tar.gz
+*.rar
 
-# Model weights (keep only the final model for release)
+# Model weights (keep final models for release)
 *.pt
 *.pth
 *.onnx
 !models/
-!models/best.pt
+!models/*.pt
+

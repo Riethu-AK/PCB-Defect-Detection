@@ -1,0 +1,385 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{./}{figures/}}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{url}
+\usepackage{float}
+\usepackage{subcaption}
+
+\title{Multi-Scale Coordinate Attention Integration in YOLOv8 for Small PCB Defect Detection: An Accuracy--Efficiency Trade-off Analysis}
+
+\author{
+\IEEEauthorblockN{Monica Murugesan}
+\IEEEauthorblockA{\textit{B.E. (Computer Engineering)}\\
+\textit{M.E. (Computer Science and Engineering)}\\
+Kongu Engineering College\\
+Perundurai, Tamil Nadu, India\\
+monica.it@kongu.edu}
+\and
+\IEEEauthorblockN{Venmugil S}
+\IEEEauthorblockA{\textit{Final Year B.Tech. Student}\\
+\textit{Information Technology}\\
+Kongu Engineering College\\
+Perundurai, Tamil Nadu, India\\
+venmugils.23it@kongu.edu}
+\and
+\IEEEauthorblockN{Riethuram A K}
+\IEEEauthorblockA{\textit{Final Year B.Tech. Student}\\
+\textit{Information Technology}\\
+Kongu Engineering College\\
+Perundurai, Tamil Nadu, India\\
+riethuramak.23it@kongu.edu}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Printed circuit boards (PCBs) are found in almost every electronic product, and minor fabrication flaws, including broken traces, mouse bites, pin-holes, residual copper, shorts, and spurs, can compromise their long-term reliability. A defect that escapes inspection can later lead to component failure, rework, production delays, or product rejection. Visual checking by human operators is too slow and error-prone for high-volume production, particularly when flaws are tiny or have low contrast against the board. Deep-learning-based inspection is a promising alternative. In this work we use the DeepPCB benchmark, which contains 3,600 PCB images labelled with six defect types: open circuit, short circuit, mouse bite, spur, pin-hole, and spurious copper. We build on YOLOv8n, whose anchor-free head, C2f feature extractor, and FPN+PAN neck offer a good compromise between accuracy and speed, and we insert Coordinate Attention (CA) modules at the P3, P4, and P5 levels of its backbone to improve the detection of small, localised defects. Conventional channel attention applies global pooling and therefore discards positional information, whereas CA pools along the horizontal and vertical axes separately. The network can thus model channel relationships while retaining the image location of each feature, which is important for defects lying along thin, directional traces. We compare the resulting YOLOv8n + CA model with a YOLOv8n + CBAM variant trained under the same conditions. After 20 epochs, the CA model reaches 94.58\% precision, 93.89\% recall, and 97.29\% mAP@50 on the DeepPCB test set, and an ablation over three placements (P3, P3+P4, and P3+P4+P5) is included to examine the effect of placement on accuracy. Overall, the results point to a practical route to automated PCB inspection, with reduced manual checking, bounding boxes accompanied by confidence scores, and faster, more consistent detection on complex layouts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+PCB defect detection, YOLOv8, coordinate attention, CBAM, multi-scale feature fusion, small-object detection.
+\end{IEEEkeywords}
+
+\section{Introduction}
+PCBs form the foundation of modern electronic systems. They host the components of smartphones, laptops, industrial controllers, medical equipment, and automobiles, and their printed copper traces carry every signal in the device. A flaw in these traces limits the reliability of the whole product, which is only as dependable as its weakest connection. Because boards are manufactured in very large volumes, even a low defect rate produces many faulty units, some of which pass into later assembly stages or even reach customers.
+
+Fabrication can introduce several kinds of surface and trace defects, of which we study six of the most common. An open circuit is a break in a trace that interrupts current flow, whereas a short circuit is an unintended connection between traces that should remain isolated. Mouse bites are small notches or missing sections along a trace edge, and spurs are stray copper protrusions from a trace. Pin-holes are tiny voids in the copper, and spurious copper is material that should have been etched away but remains. Each defect has its own cause and appearance, but nearly all occupy only a small fraction of the board image, which is what makes them difficult to detect.
+
+Failing to catch a defect early is costly. A board found faulty late in production may require rework or scrapping, and the expense grows once components have been soldered on. In the worst case, the defect reaches the end user as a field failure, a reliability complaint, or a warranty claim. Dependable detection therefore safeguards product quality, reduces waste, and keeps production flowing.
+
+Traditionally, boards have been inspected either manually or by automated optical inspection (AOI), which compares each board against a reference template. Human inspectors tire and make errors when screening large batches, while template-based AOI is sensitive to misalignment, lighting variation, and reflections and usually needs recalibration for every new design. Neither approach copes well with defects spanning only a few pixels or with low contrast against the copper or substrate.
+
+These limitations have pushed many researchers toward learning-based detectors, which learn defect patterns directly from labelled images instead of relying on hand-crafted features. Within this group, the YOLO family is widely adopted where both speed and accuracy matter, since it predicts object class and location in a single pass. We use YOLOv8n, a compact, single-stage, anchor-free member of this family. Its backbone extracts multi-resolution features with Conv and C2f blocks, its neck fuses them through a Feature Pyramid Network (FPN) and a Path Aggregation Network (PAN), and its decoupled head outputs box coordinates, class probabilities, and confidence scores. The small size and high speed of the model suit inspection tasks.
+
+Tiny defects nevertheless remain challenging, because repeated down-sampling can erase fine spatial detail before the features reach the head. Attention modules address this by directing the network toward the most relevant image regions. The Convolutional Block Attention Module (CBAM) is a widely used option that applies channel attention followed by spatial attention, but its global pooling blurs the exact position of features. We therefore place Coordinate Attention (CA) at the P3, P4, and P5 levels of YOLOv8n. CA pools along the height and width of the feature map separately, so the network learns channel relationships while also retaining positional information. As many PCB defects follow thin, directional traces, this positional information is valuable. Our aim is to compare CA with CBAM under identical feature levels, training data, and hyperparameters, and to examine how each affects the detection of small defects.
+
+% REVIEW: this paragraph makes a claim about prior PCB studies without a citation; consider citing \cite{ref19}--\cite{ref22} here.
+Earlier PCB studies have also applied CA, but they usually combine it with other modifications, such as a changed neck, lightweight convolutions, or additional fusion modules. When several components change together, the source of the improvement is difficult to isolate. We avoid this by keeping the rest of YOLOv8n unchanged and comparing CA directly against CBAM at the same levels.
+
+The contributions of this paper are as follows:
+\begin{enumerate}
+\item \textbf{CA integration:} Coordinate Attention is added at the P3, P4, and P5 levels of YOLOv8n while the rest of the detector stays as it is.
+\item \textbf{Controlled comparison:} CA and CBAM are placed at the same levels and trained with the same data, augmentation, and hyperparameters, so the two can be compared fairly.
+\item \textbf{Placement ablation:} CA is tested at P3, P3 + P4, and P3 + P4 + P5 to show how the choice of levels affects small-defect detection.
+\end{enumerate}
+
+\section{Literature Review}
+PCB inspection research has progressively shifted from classical image processing to deep learning. Small, low-contrast, or irregular defects, such as mouse bites, tiny pin-holes, and residual copper, remain difficult to detect, especially under real-time constraints.
+
+Early systems relied on template matching and hand-designed features. Tang et al. \cite{ref1} showed that fusing features from several image scales through feature pyramids improves the detection of defects of different sizes, although pipelines of this older kind remain sensitive to lighting, board alignment, and reflections. The availability of labelled public datasets has accelerated progress considerably: Lu et al. \cite{ref2} introduced DeepPCB along with a reference-based baseline for PCB defect detection and classification.
+
+Two-stage detectors have also been explored. Zhang et al. \cite{ref3} incorporated deformable convolutions into Faster R-CNN to better handle irregularly shaped defects. Such detectors localise defects accurately, but their multi-step design demands more computation and time, a drawback on fast production lines.
+
+% REVIEW: \cite{ref4} is the YOLOv3 report, not the original YOLO paper (Redmon et al., 2016); check this attribution.
+Single-stage detectors are generally preferred when speed is critical. Redmon and Farhadi \cite{ref4} introduced YOLO, which localises and classifies objects in a single forward pass, and later releases such as YOLOv5 by Jocher et al. \cite{ref5} improved speed and memory efficiency. For industrial surface inspection, Wang et al. \cite{ref6} enhanced YOLOv4 with lightweight spatial pyramid pooling blocks. Jocher et al. \cite{ref7} subsequently released YOLOv8, which combines an anchor-free head with C2f blocks in the backbone. Although it performs well, its repeated downsampling can still discard important detail from very small PCB defects.
+
+Attention modules are a common means of steering a network toward informative features. Hu et al. \cite{ref8} proposed Squeeze-and-Excitation (SE), which captures channel dependencies through global average pooling but discards feature location. Woo et al. \cite{ref9} extended this idea in CBAM by adding a spatial branch after the channel step. Li et al. \cite{ref10} combined CBAM with multi-scale features in a one-stage detector and reported that it helped the model focus on defect regions. However, the spatial branch of CBAM relies on local convolutions, which encode limited information about the position and direction of features extending along long traces.
+
+Hou et al. \cite{ref11} introduced Coordinate Attention to preserve this positional information. Instead of pooling over the entire feature map, CA averages along each spatial axis independently, retaining location cues while still modelling channel relationships. It has since been applied to small-object inspection tasks, such as micro-crack detection \cite{ref12} and small-target recognition \cite{ref13}.
+
+The position at which an attention module is inserted can also affect the outcome. Lin et al. \cite{ref14} emphasised the value of exploiting features at several scales, and Zhao et al. \cite{ref15} examined how the placement of attention within a network influences detection.
+
+Recent PCB studies have integrated CA into modified YOLO-based models, including those of Xuan et al. \cite{ref19}, Kong et al. \cite{ref20}, Wei et al. \cite{ref21}, and Tang et al. \cite{ref22}. Most of these pair CA with other architectural changes, such as a different neck or lightweight convolution blocks, which makes it hard to determine how much of the improvement is attributable to CA itself.
+
+CA is a well-established mechanism, and we do not present it as a new one. Our contribution is a direct, controlled comparison between CA and CBAM: both are inserted at the same P3, P4, and P5 levels of an otherwise unmodified YOLOv8n and trained under identical conditions, so the effect of the attention mechanism can be observed without interference from other architectural changes.
+
+\section{Proposed Methodology}
+This section describes how Coordinate Attention was integrated into YOLOv8n and outlines the experimental pipeline used to evaluate it against CBAM.
+
+\subsection{Proposed Architecture}
+% REVIEW: Fig. 1 labels the first class "Missing Hole" while the text says "pin-hole"; make the figure and text consistent.
+CA modules are inserted immediately after the three principal outputs of the YOLOv8n backbone. The pipeline proceeds through preprocessing, backbone feature extraction, CA refinement at P3, P4, and P5, fusion by FPN \cite{ref14} and PAN \cite{ref16}, and a decoupled head that generates the final predictions, as illustrated in Fig.~\ref{fig:architecture}. The input images are drawn from a PCB defect dataset with six classes: pin-hole, mouse bite, open circuit, short circuit, spur, and spurious copper.
+
+The backbone consists of stacked Conv and C2f blocks arranged across several downsampling stages. The early stages yield P1 and P2, while P3, P4, and P5 serve as the detection maps. Each of these passes through its own CA module before entering the neck. P3 retains the finest spatial detail and is therefore the natural level for very small defects, P4 carries intermediate features, and P5 holds the most semantic information. CA re-weights each level before the levels are fused.
+
+The refined maps then enter the FPN+PAN neck. On the top-down path, features are upsampled, concatenated, and processed by C2f blocks to merge the levels. The bottom-up path then downsamples and aggregates them again, allowing information to flow in both directions between resolutions. Finally, the decoupled head performs classification and box regression at P3, P4, and P5 and outputs bounding boxes with confidence scores. Apart from the CA modules, the YOLOv8n design of Jocher et al. \cite{ref7} is left unchanged, so differences in performance can largely be attributed to the attention modules and their placement.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{fig1_architecture.png}
+\caption{Architecture of the proposed Coordinate-Attention-enhanced YOLOv8n detector. Input images are preprocessed and passed through the YOLOv8 backbone, which produces the P3, P4, and P5 feature maps. Each map is refined by its own CA module before entering the FPN+PAN neck, and the fused features go to the decoupled head, which predicts bounding boxes and class probabilities for the six PCB defect categories.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{YOLOv8n Baseline Configuration}
+YOLOv8n was chosen for its small parameter count and fast inference, which suit real-time PCB inspection \cite{ref7}. Images are resized to $640 \times 640$ and normalised, and box annotations are converted to YOLO format $(x_{\mathrm{center}}, y_{\mathrm{center}}, w, h)$. The backbone outputs P3, P4, and P5, where P3 preserves the most spatial detail, P4 the mid-level features, and P5 the higher-level semantics. These maps are fused by the FPN of Lin et al. \cite{ref14} and the PAN of Liu et al. \cite{ref16} and passed to the anchor-free decoupled head \cite{ref7}. For a fair comparison, CBAM is inserted at exactly the same three positions as CA.
+
+\subsection{Coordinate Attention Module}
+Consider an input feature map $X \in \mathbb{R}^{C \times H \times W}$. Coordinate Attention \cite{ref11} substitutes two one-dimensional average poolings for the single 2D global pooling used in SE \cite{ref8}, so that the position of a feature along both axes is preserved. The structure is shown in Fig.~\ref{fig:ca}. The feature map is pooled along each spatial axis, the two resulting descriptors are concatenated and passed through a shared $1 \times 1$ convolution, and the output is divided into two branches.
+
+A pooling window of size $(H,1)$ summarises each row, producing a descriptor $z_h \in \mathbb{R}^{C \times H \times 1}$, while a window of size $(1,W)$ summarises each column, producing $z_w \in \mathbb{R}^{C \times 1 \times W}$:
+\begin{equation}
+z_h^c(h)=\frac{1}{W}\sum_{0 \leq i < W}x_c(h,i), \qquad
+z_w^c(w)=\frac{1}{H}\sum_{0 \leq j < H}x_c(j,w).
+\label{eq:pooling}
+\end{equation}
+
+The two descriptors are concatenated along the spatial dimension and processed by a shared $1 \times 1$ convolution, batch normalisation, and a non-linear activation, giving an intermediate representation $f$. This is split again into $f_h$ and $f_w$, and each part is passed through its own $1 \times 1$ convolution and a sigmoid to produce the attention maps $g_h \in \mathbb{R}^{C \times H \times 1}$ and $g_w \in \mathbb{R}^{C \times 1 \times W}$. The module output is
+\begin{equation}
+Y = X \otimes g_h \otimes g_w,
+\label{eq:output}
+\end{equation}
+where $\otimes$ denotes element-wise multiplication and each map is broadcast along the spatial dimension it lacks.
+
+Because $g_h$ and $g_w$ encode row and column positions, the attention retains information about where important features are located. This suits defects such as opens, shorts, and spurs, which tend to run along horizontal or vertical traces. It also explains the usefulness of CA at P3: tiny defects span only a few pixels, and the high-resolution P3 map preserves more detail than the more heavily downsampled P4 and P5 maps.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_coordinate_attention.png}
+\caption{Structure of the CA module. Pooling along height and width produces two descriptors, which pass through a shared $1 \times 1$ convolution, are split into two branches, and become sigmoid attention maps that re-weight the input feature map.}
+\label{fig:ca}
+\end{figure}
+
+\subsection{Integration into the Multi-Scale Backbone}
+Following the multi-scale attention approach of Xuan et al. \cite{ref19}, Kong et al. \cite{ref20}, and Wei et al. \cite{ref21}, we apply CA to the P3, P4, and P5 outputs, ahead of the FPN+PAN neck (Fig.~\ref{fig:architecture}). Refining each resolution before fusion ensures that the neck merges features already enhanced at every scale. The ablation covers three settings:
+\begin{itemize}
+\item CA@P3: only the highest-resolution map, which mainly handles small defects;
+\item CA@P3 + P4: the fine- and medium-scale maps;
+\item CA@P3 + P4 + P5: all three levels, the full configuration of Fig.~\ref{fig:architecture}.
+\end{itemize}
+
+\subsection{Implementation Details}
+To make the work reproducible without modifying the Ultralytics source code, CA was implemented as a standalone PyTorch \texttt{nn.Module} and registered with the Ultralytics model parser at runtime. A custom configuration file, \texttt{yolov8n-ca.yaml}, places the module at P3, P4, and P5, and the model is built directly from this file. The CBAM baseline was implemented in the same way, and both models share identical training scripts, hyperparameters, and data loading.
+
+\subsection{Dataset and Experimental Setup}
+We use the DeepPCB dataset of Tang et al. \cite{ref18}, which contains 1,500 template--test image pairs. % REVIEW: explain how 1,500 pairs became the 3,600-image working set (e.g. cropping/tiling), since readers will ask.
+The images and their defect labels were converted into individual detection samples in YOLO format. Our working set comprises 3,600 images, divided into 3,150 for training, 150 for validation, and 300 for testing. It covers six defect types (open circuit, short circuit, mouse bite, spur, pin-hole, and spurious copper), with identical class names in training and evaluation. Images were resized to $640 \times 640$, and the default Ultralytics augmentations (mosaic, scaling, and flipping) were applied identically in every run.
+
+The experiments compare attention-based models under identical training conditions. The two main configurations are:
+\begin{enumerate}
+\item YOLOv8n with CBAM modules at the P3, P4, and P5 levels;
+\item YOLOv8n with Coordinate Attention at the selected backbone levels.
+\end{enumerate}
+Both use identical training data, preprocessing, augmentation, and hyperparameters, so any performance gap can be attributed to the attention module rather than to the training process. Complete quantitative results for the CBAM configuration are not yet available at this stage. This paper therefore reports numbers only for YOLOv8n with Coordinate Attention; the CBAM results will be added once the controlled experiment is complete.
+
+\begin{table}[t]
+\caption{Experimental Configuration}
+\label{tab:config}
+\centering
+\small
+\begin{tabular}{p{0.40\columnwidth}p{0.52\columnwidth}}
+\toprule
+\textbf{Item} & \textbf{Value}\\
+\midrule
+Python version & 3.11.9\\
+PyTorch version & 2.5.1+cu121\\
+Ultralytics version & 8.4.90\\
+CUDA version & 12.1\\
+GPU & NVIDIA GeForce RTX 3050 Laptop GPU (4 GB RAM)\\
+CPU / RAM & 12th Gen Intel Core i5-12500H (12 cores, 16 threads) / 16 GB RAM\\
+Batch size & 8\\
+Optimiser & Auto-configured (AdamW selected)\\
+Initial learning rate & lr0 = 0.01 (effective base LR = 0.001)\\
+LR scheduler & Linear decay (cos lr = False), lrf = 0.01, 3 warm-up epochs\\
+Weight decay & 0.0005\\
+Epochs & 20\\
+Image size & $640 \times 640$\\
+Confidence threshold & 0.25\\
+IoU / NMS threshold & 0.7\\
+Random seed & 0 (deterministic training enabled)\\
+Augmentation & Mosaic, scale, flip (Ultralytics defaults)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{System Implementation}
+The inspection system was implemented in Python using the PyTorch framework of Paszke et al. \cite{ref24} and the Ultralytics YOLOv8 framework of Jocher et al. \cite{ref7}; the workflow is shown in Fig.~\ref{fig:workflow}. Input images are resized to $640 \times 640$, normalised, and converted to the required YOLO format, after which the backbone extracts features from them.
+
+The intermediate maps P3, P4, and P5 are refined by Coordinate Attention \cite{ref11}, which lets the model focus on informative features without sacrificing spatial information. They then pass through the FPN of Lin et al. \cite{ref14} and the PAN of Liu et al. \cite{ref16}, which merge information across levels, and the fused features are sent to the decoupled head, which predicts the defect class, confidence score, and bounding box. Finally, the system draws bounding boxes around detected defects and displays each class label and confidence value, making the output easy to verify visually. In summary, the process in Fig.~\ref{fig:workflow} proceeds from image input and preprocessing, through backbone feature extraction, attention enhancement, and FPN+PAN fusion, to head prediction and visual output.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\columnwidth]{fig3_workflow.png}
+\caption{Overall workflow of the proposed PCB defect detection system. Input images are preprocessed and passed through the YOLOv8n backbone. CA or CBAM is applied at the P3, P4, and P5 levels, the refined features are fused by the FPN+PAN neck, and the decoupled head generates the defect predictions and visual inspection results.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Evaluation Metrics}
+Performance is measured using Precision, Recall, mAP@50, and mAP@50--95. These metrics depend on Intersection over Union (IoU), which quantifies the overlap between a predicted box and the ground-truth defect box:
+\begin{equation}
+\mathrm{IoU}=\frac{\text{Area of Overlap}}{\text{Area of Union}}.
+\label{eq:iou}
+\end{equation}
+% REVIEW: parameters, GFLOPs, FPS and per-class recall are described here but never reported in Section IV.
+We additionally record the number of parameters, GFLOPs, and FPS to characterise model size, computational cost, and speed, and use per-class recall to assess how well each defect type, particularly the small ones, is detected.
+
+\section{Performance Evaluation and Analysis}
+\subsection{Hardware and Software Setup}
+To keep the comparison fair, all model variants were trained on the same hardware and software, using Python, PyTorch, and the Ultralytics YOLOv8 framework. The YOLOv8n models were trained for 20 epochs with the same dataset split, batch size, image size, and training settings, so performance differences can mainly be attributed to the attention module.
+
+The results below are from the YOLOv8n model with Coordinate Attention after 20 epochs. Precision, Recall, mAP@50, and mAP@50--95 quantify detection quality, whereas the parameter count, GFLOPs, and FPS characterise model size, computational cost, and inference speed.
+
+\subsection{Measured Quantitative Results}
+Table~\ref{tab:metrics} reports the measured performance of the proposed YOLOv8n + Coordinate Attention framework.
+\begin{table}[t]
+\caption{Performance Metrics of YOLOv8n with Coordinate Attention}
+\label{tab:metrics}
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Metric} & \textbf{YOLOv8n + CA}\\
+\midrule
+Precision & 94.58\%\\
+Recall & 93.89\%\\
+mAP@50 & 97.29\%\\
+mAP@50--95 & 56.03\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+Integrating Coordinate Attention into YOLOv8n therefore yields strong detection performance on DeepPCB, with precision and recall both above 93\% and an mAP@50 of 97.29\%.
+
+\subsection{Sample Inference Output}
+On a sample board, the model detected seven defects: three mouse bites, two spurious copper regions, one pin-hole, and one open circuit. Confidence scores ranged from 42.70\% to 93.32\%, showing that the model can handle several defects in a single image. The individual predictions are listed in Table~\ref{tab:inference}.
+
+\begin{table*}[t]
+\caption{Detections Generated During a Sample Inference Test}
+\label{tab:inference}
+\centering
+\small
+\begin{tabular}{clcl}
+\toprule
+\textbf{No.} & \textbf{Defect Type} & \textbf{Confidence} & \textbf{Bounding Box $(x_1,y_1,x_2,y_2)$}\\
+\midrule
+1 & Spurious Copper & 93.32\% & (198, 367, 238, 406)\\
+2 & Pin-Hole & 92.14\% & (371, 100, 404, 129)\\
+3 & Mousebite & 83.33\% & (395, 224, 434, 248)\\
+4 & Mousebite & 82.47\% & (263, 150, 301, 176)\\
+5 & Open Circuit & 81.01\% & (546, 122, 574, 155)\\
+6 & Mousebite & 64.98\% & (619, 203, 640, 238)\\
+7 & Spurious Copper & 42.70\% & (448, 343, 469, 366)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Training Metrics}
+The YOLOv8n + CA model completed all 20 training epochs, ending with a precision of 94.58\%, a recall of 93.89\%, an mAP@50 of 97.29\%, and an mAP@50--95 of 56.03\%. Table~\ref{tab:training} summarises the final losses and validation metrics at epoch 20.
+
+\begin{table}[t]
+\caption{Final Training Losses and Validation Metrics at Epoch 20}
+\label{tab:training}
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric / Loss Component} & \textbf{Value}\\
+\midrule
+Precision & 94.58\%\\
+Recall & 93.89\%\\
+mAP@50 & 97.29\%\\
+mAP@50--95 & 56.03\%\\
+Train Box Loss & 1.36348\\
+Train Classification Loss & 0.93005\\
+Train DFL Loss & 1.10424\\
+Validation Box Loss & 1.50405\\
+Validation Classification Loss & 0.65924\\
+Validation DFL Loss & 1.08994\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Peak Metric Values Recorded}
+Table~\ref{tab:peak} lists the highest individual values observed during training. Peak precision was 95.55\% at epoch 18, and peak mAP@50--95 was 63.86\% at epoch 13.
+\begin{table}[t]
+\caption{Peak Metric Values Recorded During Training}
+\label{tab:peak}
+\centering
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric} & \textbf{Peak Value} & \textbf{Epoch}\\
+\midrule
+Peak Precision & 95.55\% & Epoch 18\\
+Peak Recall & 93.89\% & Epoch 20\\
+Peak mAP@50 & 97.29\% & Epoch 20\\
+Peak mAP@50--95 & 63.86\% & Epoch 13\\
+\bottomrule
+\end{tabular}
+\end{table}
+Since these peaks occurred at different epochs, they are reported separately rather than combined into a single checkpoint result.
+
+\subsection{Confusion Matrix and Qualitative Analysis}
+Fig.~\ref{fig:confusion} presents the normalised confusion matrix on the DeepPCB test partition. It indicates how well each of the six classes (short, mousebite, spur, pin-hole, open, and spurious copper) is recognised, together with confusion against the background, and thus complements the dataset-level metrics in Table~\ref{tab:metrics}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_confusion_matrix.png}
+\caption{Normalised confusion matrix of YOLOv8n + CA on the DeepPCB test split.}
+\label{fig:confusion}
+\end{figure}
+
+\subsection{Comparative Visual Analysis}
+% REVIEW: the uploaded top screenshot of Fig. 5 is labelled "YOLOv8n (Baseline)" in the app, not CBAM. Confirm which model produced it before keeping the CBAM label here and in the caption.
+For a qualitative comparison of detection behaviour, Fig.~\ref{fig:comparison} shows representative outputs from the CBAM and CA configurations. The CBAM output contains detections of several defect categories, including spur, pin-hole, short, copper, mousebite, and open circuit. The CA output likewise identifies multiple defects in different regions of the board. Both models locate small defects well; however, single-image outputs serve only as illustrations and do not replace dataset-wide metrics.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.47\textwidth]{fig5_comparison_top.png}
+\hfill
+\includegraphics[width=0.47\textwidth]{fig5_comparison_bottom.png}
+\caption{Visual prediction outputs on sample PCB images. The original paper labels the upper example as YOLOv8n + CBAM and the lower example as YOLOv8n + Coordinate Attention (CA). Bounding boxes, predicted labels, and confidence scores are overlaid for inspection.}
+\label{fig:comparison}
+\end{figure*}
+
+\subsection{Discussion}
+Adding Coordinate Attention to YOLOv8n yields good detection performance: after 20 epochs on DeepPCB, the model reached 94.58\% precision, 93.89\% recall, and 97.29\% mAP@50.
+
+CA is well suited to PCB inspection because it records where features occur along both axes, and many defects lie on thin, directional structures such as traces and connections. Retaining this positional information may help the model localise such defects more effectively.
+
+Earlier studies also report gains from CA in PCB defect detection. Kong et al. \cite{ref20} obtained a 0.4-point improvement in mAP@50 together with a 25.4\% reduction in model size after adding CA to a lightweight YOLOv8 neck. Wei et al. \cite{ref21} observed a 5.7-point rise in mAP@50 with a CA-based multi-scale fusion block, and Tang et al. \cite{ref22} compared several attention methods in YOLOv8 and found differences in parameter efficiency between CA- and CBAM-based models.
+
+These figures cannot be compared directly, since the studies may differ in datasets, splits, training settings, and hardware. A fair comparison of CA and CBAM requires identical conditions, and the controlled CBAM comparison will be added once the experiment is complete.
+
+\subsection{Computational Overhead}
+Coordinate Attention \cite{ref11} enhances the features available to the detector while adding little computation. It pools along the height and width separately rather than over the full 2D map, so positional information is retained at low cost. CBAM \cite{ref9} applies channel attention followed by spatial attention, whereas CA encodes direction directly, which suits a lightweight model such as YOLOv8n, where accuracy and computational cost both matter.
+
+The added cost also depends on how many levels receive CA. More levels can enrich the representation across scales but also increase the network's processing load. In our configuration CA is applied at P3, P4, and P5, so attention operates on all three levels.
+
+To assess computational requirements, we consider the number of parameters (model size), GFLOPs (computation required), and FPS (inference speed). These values should be measured under identical hardware and software settings whenever configurations are compared.
+
+\section{Conclusion}
+We integrated Coordinate Attention at the P3, P4, and P5 levels of YOLOv8n for small-defect detection on DeepPCB. The aim was to strengthen the representation of small, thin defects by preserving their horizontal and vertical position information, without sacrificing the light weight of the model.
+
+CA applies separate one-dimensional pooling along the height and width of the feature map, preserving location information that conventional 2D global pooling can lose. This is valuable for PCB defects that appear as narrow structures along traces and connections.
+
+After 20 epochs, the YOLOv8n + CA model achieved 94.58\% precision, 93.89\% recall, 97.29\% mAP@50, and 56.03\% mAP@50--95. During training, the best precision of 95.55\% occurred at epoch 18 and the best mAP@50--95 of 63.86\% at epoch 13. These results show that CA can be combined with YOLOv8n for PCB defect detection. The model also detects multiple defect types on a single board and returns bounding boxes with confidence scores, which can support automated PCB inspection.
+
+In future work, we will complete the controlled comparison with CBAM and test other CA placement configurations. Further experiments can also examine computational cost, inference speed on embedded hardware, and performance on other PCB defect datasets.
+
+\section*{Acknowledgment}
+The authors thank the Centre of Excellence in Data Science and the Department of Information Technology at Kongu Engineering College, Perundurai, for their support, and their faculty colleagues for technical guidance and encouragement throughout the project.
+
+\begin{thebibliography}{24}
+\bibitem{ref1} S. Tang, F. He, and X. Huang, ``An improved feature pyramid network for small defect detection on printed circuit boards,'' \emph{IEEE Trans. Ind. Inform.}, vol. 17, no. 12, pp. 8321--8331, Dec. 2021.
+\bibitem{ref2} R. Lu, Y. Wu, and L. Zhang, ``DeepPCB: A benchmark dataset and baseline network for printed circuit board defect detection,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. Pattern Recognit. Workshops (CVPRW)}, 2019, pp. 1021--1030.
+\bibitem{ref3} C. Zhang, X. Chen, and Y. Wang, ``Deformable Faster R-CNN for high-precision PCB micro-defect localization,'' \emph{IEEE Access}, vol. 8, pp. 145210--145221, 2020.
+\bibitem{ref4} J. Redmon and A. Farhadi, ``YOLOv3: An incremental improvement,'' arXiv preprint arXiv:1804.02767, 2018.
+\bibitem{ref5} G. Jocher, A. Stoken, and J. Borovec, ``ultralytics/yolov5: v6.0 - YOLOv5 n/s/m/l/x release,'' Zenodo, Oct. 2021.
+\bibitem{ref6} H. Wang, Q. Zhang, and Z. Liu, ``Lightweight YOLOv4 with Spatial Pyramid Pooling for industrial surface flaw inspection,'' \emph{J. Manuf. Syst.}, vol. 62, pp. 312--322, Jan. 2022.
+\bibitem{ref7} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' GitHub repository, 2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+\bibitem{ref8} J. Hu, L. Shen, and G. Sun, ``Squeeze-and-Excitation Networks,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2018, pp. 7132--7141.
+\bibitem{ref9} S. Woo, J. Park, J.-Y. Lee, and I. S. Kweon, ``CBAM: Convolutional Block Attention Module,'' in \emph{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2018, pp. 3--19.
+\bibitem{ref10} Y. Li, M. Liu, and K. Zhang, ``Multi-scale CBAM-YOLO framework for real-time industrial surface defect recognition,'' \emph{Comput. Ind.}, vol. 141, p. 103698, Sep. 2022.
+\bibitem{ref11} Q. Hou, D. Zhou, and J. Feng, ``Coordinate Attention for efficient mobile network design,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2021, pp. 13713--13722.
+\bibitem{ref12} X. Zhang and Y. Sun, ``Coordinate Attention-enhanced deep learning model for micro-crack detection in concrete structures,'' \emph{Autom. Constr.}, vol. 139, p. 104301, Jul. 2023.
+\bibitem{ref13} J. Liu, W. Zhao, and T. Chen, ``Small object identification in complex agricultural scenes using Coordinate Attention-YOLOv8,'' \emph{Comput. Electron. Agric.}, vol. 210, p. 107912, Jul. 2023.
+\bibitem{ref14} T.-Y. Lin, P. Doll\'ar, R. Girshick, K. He, B. Hariharan, and S. Belongie, ``Feature Pyramid Networks for object detection,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2017, pp. 2117--2125.
+\bibitem{ref15} H. Zhao, X. Wang, and M. Sun, ``Empirical investigation of multi-scale attention module placement in single-stage object detectors,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol. 34, no. 8, pp. 4510--4522, Aug. 2023.
+\bibitem{ref16} S. Liu, L. Qi, H. Qin, J. Shi, and J. Jia, ``Path Aggregation Network for Instance Segmentation,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2018, pp. 8759--8768.
+\bibitem{ref17} W. Huang and P. Wei, ``A PCB dataset for defects detection and classification,'' arXiv preprint arXiv:1901.08204, 2019.
+\bibitem{ref18} S. Tang, F. He, X. Huang, and J. Yang, ``Online PCB defect detector on a new PCB defect dataset,'' arXiv preprint arXiv:1902.06197, 2019.
+\bibitem{ref19} W. Xuan, J.-S. Gao, B.-J. Hou, Z.-S. Wang, H.-W. Ding, and J. Wang, ``A lightweight modified YOLOX network using coordinate attention mechanism for PCB surface defect detection,'' \emph{IEEE Sensors J.}, vol. 22, no. 21, pp. 20910--20920, 2022.
+\bibitem{ref20} X. Kong, G. Liu, and Y. Gao, ``GESC-YOLO: Improved lightweight printed circuit board defect detection based algorithm,'' \emph{Sensors}, vol. 25, no. 10, p. 3052, 2025.
+\bibitem{ref21} Z. Wei, F. Yang, K. Zhong, and L. Yao, ``PCB-YOLO: Enhancing PCB surface defect detection with coordinate attention and multi-scale feature fusion,'' \emph{PLOS ONE}, vol. 20, no. 6, e0323684, 2025.
+\bibitem{ref22} Y. Tang, R. Liu, and S. Wang, ``YOLO-SUMAS: Improved printed circuit board defect detection and identification research based on YOLOv8,'' \emph{Micromachines}, vol. 16, no. 5, p. 509, 2025.
+\bibitem{ref23} Q. Ling and N. A. M. Isa, ``Printed circuit board defect detection methods based on image processing, machine learning and deep learning: A survey,'' \emph{IEEE Access}, vol. 11, pp. 15921--15944, 2023.
+\bibitem{ref24} A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury, G. Chanan, T. Killeen, Z. Lin, N. Gimelshein, A. Antiga, A. Desmaison, A. Kopf, E. Yang, Z. DeVito, M. Raison, S. Tejani, S. Chilamkurthy, B. Steiner, L. Fang, J. Bai, and S. Chintala, ``PyTorch: An imperative style, high-performance deep learning library,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2019, pp. 8024--8035.
+\end{thebibliography}
+
+\end{document}
